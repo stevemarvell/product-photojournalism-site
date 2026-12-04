@@ -1,1 +1,1 @@
-export { branchAlias, buildIsEquivalent, type Git } from './smoke.mjs';
+export { branchAlias, bypass, buildIsEquivalent, type Git } from './smoke.mjs';

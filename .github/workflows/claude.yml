@@ -86,6 +86,24 @@ jobs:
       - name: Point this session's telemetry at Grafana Cloud
         run: node scripts/write-ci-telemetry-settings.mjs
 
+      # A private repository's fetch needs a credential, and the checkout above
+      # persists none (#438). claude-code-action fetches the pull request's head
+      # before it configures its own git auth, so on a private repository that
+      # fetch fails with "could not read Username". Public ones fetch
+      # anonymously, which is why a public repository never saw it. Give that one fetch the
+      # job's token (contents: read) as a local extraheader, the same header checkout
+      # would have written, and take it off again in the step after the action.
+      # The control is the pinned action (c84e279) unsetting this key before the
+      # session starts; the cleanup after it is defence in depth. docs/data-governance.md.
+      - name: Give the action's first fetch a credential
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git config --local "http.$SERVER_URL/.extraheader" "AUTHORIZATION: basic $auth"
+
       - name: Run Claude Code
         id: claude
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
@@ -112,3 +130,9 @@ jobs:
             --permission-mode acceptEdits
             --settings ${{ runner.temp }}/claude-ci-telemetry-settings.json
 
+      - name: Take the fetch credential back off
+        if: always()
+        env:
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          git config --local --unset-all "http.$SERVER_URL/.extraheader" || true

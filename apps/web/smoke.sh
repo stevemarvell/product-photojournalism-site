@@ -13,6 +13,18 @@
 set -e
 : "${WEB:?WEB is not set}"
 
+# A deployment behind Vercel Authentication needs Vercel's bypass header
+# (scripts/smoke.mjs sets this variable only for an app marked protected).
+# Every curl below goes through this function, so none can forget it. The
+# secret is only ever sent as that header and is never echoed.
+curl() {
+  if [ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]; then
+    command curl -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$@"
+  else
+    command curl "$@"
+  fi
+}
+
 current_bundle() (
   for attempt in $(seq 1 30); do
     page=$(curl -fsS --max-time 30 "$WEB" || true)

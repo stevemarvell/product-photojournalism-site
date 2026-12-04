@@ -129,7 +129,11 @@ what a push or a merge starts is a spending decision and is written down here.
   `<project>-git-develop-<team>.vercel.app` alias instead; any other
   push exits 0 with "not the production branch ... nothing to smoke". How a
   change reaches `main` is `docs/releases.md`. Once an app deploys it also runs on a
-  schedule every 6 hours (`SMOKE_SCHEDULE` in `scripts/deploy/add.mjs`).
+  schedule every 6 hours (`SMOKE_SCHEDULE` in `scripts/deploy/add.mjs`). An
+  app behind Vercel Authentication says so with `deploy.protected` in
+  `project.json`; `smoke` then sends Vercel's bypass header from the
+  `VERCEL_AUTOMATION_BYPASS_SECRET` secret, and fails before any request,
+  naming the secret, if it is unset.
 - **A deployed app rebuilds only for what it reads.** Its `reads` and
   `ignores`, `scripts/project.mjs` and the provider's ignore script are
   diffed as paths. `project.json` is not watched as a file, because every
