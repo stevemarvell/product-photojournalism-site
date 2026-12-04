@@ -134,18 +134,18 @@ describe('parseCheckArgs', () => {
   });
 
   it('parses --with as a comma-separated list, once per name', () => {
-    expect(parseCheckArgs(['--with', 'telegram,grafana']).with).toEqual(['telegram', 'grafana']);
-    expect(parseCheckArgs(['--with', 'telegram', '--with', 'telegram']).with).toEqual(['telegram']);
+    expect(parseCheckArgs(['--with', 'grafana,grafana']).with).toEqual(['grafana']);
+    expect(parseCheckArgs(['--with', 'grafana', '--with', 'grafana']).with).toEqual(['grafana']);
   });
 
   it('refuses an unknown --with name, naming the valid ones, as a usage error that exits 2', () => {
     let caught: (Error & { exitCode?: number }) | undefined;
     try {
-      parseCheckArgs(['--with', 'telegram,slack']);
+      parseCheckArgs(['--with', 'grafana,slack']);
     } catch (e) {
       caught = e as Error & { exitCode?: number };
     }
-    expect(caught?.message).toMatch(/telegram, grafana/);
+    expect(caught?.message).toMatch(/grafana/);
     expect(caught?.message).toContain('"slack"');
     expect(caught?.exitCode).toBe(2);
   });
@@ -240,7 +240,7 @@ describe('branchProtectionDecision', () => {
 });
 
 describe('missingOwnerIssues', () => {
-  const asked = ['telegram', 'grafana'];
+  const asked = ['grafana'];
 
   it('returns every issue when none exist yet and every optional one is asked for', () => {
     expect(missingOwnerIssues([], { withOptional: asked })).toEqual(OWNER_ISSUES);
@@ -253,12 +253,6 @@ describe('missingOwnerIssues', () => {
       "Merge Dependabot's first PR",
       'Rewrite README and CLAUDE.md around the product',
     ]);
-  });
-
-  it('adds only the optional issue that was named', () => {
-    const titles = missingOwnerIssues([], { withOptional: ['telegram'] }).map((i) => i.title);
-    expect(titles).toContain('Optional: Telegram notifications');
-    expect(titles).not.toContain('Optional: Grafana CI telemetry');
   });
 
   it('excludes an issue that already exists, by exact title', () => {
@@ -540,7 +534,7 @@ describe('runCheck', () => {
         return run(tokenMissing)(cmd, args);
       },
       skipVerify: true,
-      withOptional: ['telegram', 'grafana'],
+      withOptional: ['grafana'],
       runIdentityTest: identityOk,
     });
     for (const issue of OWNER_ISSUES) {
@@ -609,28 +603,25 @@ describe('runCheck', () => {
     for (const l of agentLines) expect(l.startsWith(MARK.fixed), l).toBe(true);
   });
 
-  it('optional integrations: no Telegram or Grafana issue, and one info line each saying how to ask (#333)', async () => {
+  it('optional integrations: no Grafana issue, and one info line each saying how to ask (#333)', async () => {
     const { posts, result } = await fileAll();
     expect(posts.some((c) => c.some((a) => a.includes('Optional:')))).toBe(false);
     const info = result.lines.filter((l) => l.startsWith(MARK.info));
-    expect(info.filter((l) => l.includes('check --with telegram'))).toHaveLength(1);
     expect(info.filter((l) => l.includes('check --with grafana'))).toHaveLength(1);
   });
 
-  it('asked for: --with telegram files the Telegram issue as human and do not automate, assigned, and not Grafana (#333)', async () => {
-    const { filed, field, result, posts } = await fileAll({ withOptional: ['telegram'] });
-    const call = filed('Optional: Telegram notifications');
+  it('asked for: --with grafana files the Grafana issue as human and do not automate, assigned (#333)', async () => {
+    const { filed, field, result } = await fileAll({ withOptional: ['grafana'] });
+    const call = filed('Optional: Grafana CI telemetry');
     expect(call).toBeDefined();
     expect(field(call!, 'labels[]=')).toEqual(['do not automate', 'human', 'medium']);
     expect(field(call!, 'assignees[]=')).toEqual(['octocat']);
-    expect(posts.some((c) => c.some((a) => a.includes('Grafana')))).toBe(false);
-    expect(result.lines.some((l) => l.includes('check --with telegram'))).toBe(false);
-    expect(result.lines.filter((l) => l.includes('check --with grafana'))).toHaveLength(1);
+    expect(result.lines.some((l) => l.includes('check --with grafana'))).toBe(false);
   });
 
   it('re-run: issues filed under the old rules are not duplicated or touched, with or without --with (#333)', async () => {
     const existing = OWNER_ISSUES.map((i) => i.title);
-    for (const withOptional of [undefined, ['telegram', 'grafana']]) {
+    for (const withOptional of [undefined, ['grafana']]) {
       const { calls, result } = await fileAll({ existing, withOptional });
       expect(calls.some((c) => c.includes('POST') && c[2]!.endsWith('/issues')), String(withOptional)).toBe(false);
       expect(calls.some((c) => c.includes('PATCH') || c.includes('close')), String(withOptional)).toBe(false);
@@ -655,7 +646,7 @@ describe('runCheck', () => {
     } finally {
       console.error = original;
     }
-    expect(errors.join('\n')).toMatch(/telegram, grafana/);
+    expect(errors.join('\n')).toMatch(/grafana/);
   });
 
   it('files the template issue from .github/ISSUE_TEMPLATE/story.md, body equal to the file minus its front matter', async () => {
@@ -708,7 +699,6 @@ describe('runCheck', () => {
   // The only quoted or negative wording allowed in a Given/When/Then line: the
   // repository's own log lines and one Dependabot distinction, copied exactly.
   const ALLOWED_NEGATIVE_WORDING = [
-    'TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set on this repository.',
     'Code review has no credential',
     "a pull request that is not Dependabot's",
   ];
@@ -758,8 +748,6 @@ describe('runCheck', () => {
     const all = OWNER_ISSUES.map((i) => i.body('o/n')).join('\n');
     for (const name of [
       'CLAUDE_CODE_OAUTH_TOKEN',
-      'TELEGRAM_BOT_TOKEN',
-      'TELEGRAM_CHAT_ID',
       'GRAFANA_CLOUD_OTLP_ENDPOINT',
       'GRAFANA_CLOUD_OTLP_AUTH',
     ]) {

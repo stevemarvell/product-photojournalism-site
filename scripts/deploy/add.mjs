@@ -161,7 +161,7 @@ export function ownerSteps({ app, team, project }) {
   return [
     `Create the Vercel project "${project}" (team "${team}") with Root Directory apps/${app}.`,
     'Set Production Branch to `main` in the Vercel project (Settings, Environments, Production), so `develop` builds as a Preview and a release publishes production (docs/releases.md).',
-    'Turn Vercel Authentication off in Deployment Protection.',
+    'Public app: turn Vercel Authentication off in Deployment Protection. Private app: leave it on, set "protected": true in the app\'s deploy block in project.json, and create the VERCEL_AUTOMATION_BYPASS_SECRET repository secret (README.md, Repository secrets), or smoke fails.',
     "Copy the production URL from the project's domain list — don't infer it from the short alias — and set it as this app's deploy.url in project.json.",
     'Add a team-scoped VERCEL_TOKEN repository secret before the first pull request that deploys this app closes.',
     "Record VERCEL_TOKEN's expiry in README.md and docs/data-governance.md.",
@@ -235,7 +235,7 @@ export function addDeploy({ provider, app, team, project, url, commitEndpoint, o
       writes.push([path, rendered]);
     }
   }
-  target.deploy = { provider, ...values, ...(Object.keys(recorded).length ? { templateHashes: recorded } : {}) };
+  target.deploy = { provider, ...values, ...(previous?.protected !== undefined ? { protected: previous.protected } : {}), ...(Object.keys(recorded).length ? { templateHashes: recorded } : {}) };
   validate(manifest); // throws, before anything is written, if the result is malformed
 
   // Worked out before the first write too, so a smoke.yml it cannot edit

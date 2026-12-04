@@ -378,28 +378,6 @@ export const OWNER_ISSUES = [
       }),
   },
   {
-    title: 'Optional: Telegram notifications',
-    rank: 'medium',
-    owner: true,
-    optional: 'telegram',
-    body: (repo) =>
-      ownerBody({
-        story:
-          'As the **owner**, I want a Telegram message when a pull request merges, so that I see merges as they happen. Optional: skip it and merges are silent.',
-        scenarios: [
-          ['notifications are on', 'both secrets are set', 'a pull request merges', 'a Telegram message about that merge arrives in the chat'],
-          ['notifications are skipped', 'neither secret is set', 'a pull request merges', 'the job\'s log says "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set on this repository."'],
-        ],
-        details:
-          "1. These two steps happen in Telegram and are described in Telegram's own documentation, which this repository does not copy: https://core.telegram.org/bots. You need to come back with two values: the bot token and the chat id. The merge workflow (`.github/workflows/telegram-notify.yml`) posts to `https://api.telegram.org/bot<token>/sendMessage` with that `chat_id`.\n" +
-          '2. Save the bot token. The command prompts for the value: paste it yourself. It never goes in the repository, an issue or a chat.\n\n' +
-          `\`\`\`bash\ngh secret set TELEGRAM_BOT_TOKEN -R ${repo}\n\`\`\`\n\n` +
-          '3. Save the chat id the same way.\n\n' +
-          `\`\`\`bash\ngh secret set TELEGRAM_CHAT_ID -R ${repo}\n\`\`\`\n\n` +
-          '4. Comment on this issue "done" (or "skipped") and close it.',
-      }),
-  },
-  {
     title: 'Optional: Grafana CI telemetry',
     rank: 'medium',
     owner: true,

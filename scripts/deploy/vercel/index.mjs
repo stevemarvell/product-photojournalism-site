@@ -6,3 +6,4 @@
 // with no generic caller to look them up by name.
 export { buildIsEquivalent } from './smoke.mjs';
 export { branchAlias } from './smoke.mjs';
+export { bypass } from './smoke.mjs';

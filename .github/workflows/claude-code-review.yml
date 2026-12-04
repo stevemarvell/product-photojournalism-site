@@ -275,6 +275,25 @@ jobs:
         if: steps.token.outputs.available != 'false'
         run: node scripts/write-ci-sandbox-settings.mjs
 
+      # A private repository's fetch needs a credential, and the checkout above
+      # persists none (#438). claude-code-action fetches the pull request's head
+      # before it configures its own git auth, so on a private repository that
+      # fetch fails with "could not read Username". Public ones fetch
+      # anonymously, which is why a public repository never saw it. Give that one fetch the
+      # job's token (contents: read plus pull-requests: write) as a local extraheader, the same header checkout
+      # would have written, and take it off again in the step after the action.
+      # The control is the pinned action (c84e279) unsetting this key before the
+      # session starts; the cleanup after it is defence in depth. docs/data-governance.md.
+      - name: Give the action's first fetch a credential
+        if: steps.token.outputs.available != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git config --local "http.$SERVER_URL/.extraheader" "AUTHORIZATION: basic $auth"
+
       - name: Review the change against this repository's rubric
         if: steps.token.outputs.available != 'false'
         id: review
@@ -327,6 +346,13 @@ jobs:
             --permission-mode default
             --settings ${{ runner.temp }}/claude-ci-telemetry-settings.json
             --allowedTools "Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*),mcp__github_inline_comment__create_inline_comment"
+
+      - name: Take the fetch credential back off
+        if: always() && steps.token.outputs.available != 'false'
+        env:
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          git config --local --unset-all "http.$SERVER_URL/.extraheader" || true
 
       - name: Check a review was actually produced
         if: always() && steps.token.outputs.available != 'false'
@@ -423,6 +449,25 @@ jobs:
         if: steps.token.outputs.available != 'false'
         run: node scripts/write-ci-sandbox-settings.mjs
 
+      # A private repository's fetch needs a credential, and the checkout above
+      # persists none (#438). claude-code-action fetches the pull request's head
+      # before it configures its own git auth, so on a private repository that
+      # fetch fails with "could not read Username". Public ones fetch
+      # anonymously, which is why a public repository never saw it. Give that one fetch the
+      # job's token (contents: read plus pull-requests: write) as a local extraheader, the same header checkout
+      # would have written, and take it off again in the step after the action.
+      # The control is the pinned action (c84e279) unsetting this key before the
+      # session starts; the cleanup after it is defence in depth. docs/data-governance.md.
+      - name: Give the action's first fetch a credential
+        if: steps.token.outputs.available != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git config --local "http.$SERVER_URL/.extraheader" "AUTHORIZATION: basic $auth"
+
       - name: Review the change for exposure
         if: steps.token.outputs.available != 'false'
         id: review
@@ -458,6 +503,13 @@ jobs:
             --permission-mode default
             --settings ${{ runner.temp }}/claude-ci-telemetry-settings.json
             --allowedTools "Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*),mcp__github_inline_comment__create_inline_comment"
+
+      - name: Take the fetch credential back off
+        if: always() && steps.token.outputs.available != 'false'
+        env:
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          git config --local --unset-all "http.$SERVER_URL/.extraheader" || true
 
       - name: Check a review was actually produced
         if: always() && steps.token.outputs.available != 'false'

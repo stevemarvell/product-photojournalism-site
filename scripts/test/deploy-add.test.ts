@@ -108,6 +108,12 @@ describe('ownerSteps', () => {
     expect(steps.some((s) => s.includes('data-governance.md'))).toBe(true);
   });
 
+  it('tells a private app owner to mark it protected and create the bypass secret, so smoke is not left failing', () => {
+    const step = ownerSteps({ app: 'api', team: 't', project: 'p' }).find((s) => s.includes('Vercel Authentication'));
+    expect(step).toContain('"protected": true');
+    expect(step).toContain('VERCEL_AUTOMATION_BYPASS_SECRET');
+  });
+
   it('says to set Production Branch to main', () => {
     expect(ownerSteps({ app: 'api', team: 't', project: 'p' }).some((s) => s.includes('Set Production Branch to `main`'))).toBe(true);
   });
@@ -137,6 +143,14 @@ describe('addDeploy', () => {
     // A literal, not TEMPLATE_HASH_KEYS: add.mjs builds its kinds from that constant, so comparing
     // against it can never fail. Adding a key must force a deliberate edit here.
     expect(Object.keys(hashes).sort()).toEqual(['skill', 'vercelJson']);
+  });
+
+  it('keeps deploy.protected when it rewrites an existing deploy block', () => {
+    const m = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    m.apps.api.deploy = { provider: 'vercel', team: 't', project: 'p', url: 'https://p.example', commitEndpoint: '/health', protected: true };
+    writeFileSync(manifestPath, JSON.stringify(m));
+    addDeploy({ provider: 'vercel', app: 'api', root, manifestPath });
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).apps.api.deploy.protected).toBe(true);
   });
 
   it('allows exactly the template hash keys skill and vercelJson', () => {

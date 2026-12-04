@@ -147,6 +147,9 @@ export function validate(project) {
       if (typeof deploy.commitEndpoint !== 'string' || !deploy.commitEndpoint.startsWith('/')) {
         fail(`${at}.deploy.commitEndpoint must be a path starting with /`);
       }
+      // Optional: the deployment is behind Vercel Authentication, so smoke must send the
+      // protection bypass header (scripts/smoke.mjs). Absent means public.
+      if (deploy.protected !== undefined && typeof deploy.protected !== 'boolean') fail(`${at}.deploy.protected must be a boolean`);
       // Optional: sha256 of the template output deploy:add last wrote, per file.
       if (deploy.templateHashes !== undefined) {
         const hashes = deploy.templateHashes;

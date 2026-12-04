@@ -52,11 +52,59 @@
 //                                        # gate follows $GITHUB_EVENT_NAME
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { provider } from './deploy/index.mjs';
+import { PROVIDERS, provider } from './deploy/index.mjs';
 import { ROOT, deployed, loadProject, productionBranch } from './project.mjs';
 
+// A deployment behind its provider's deployment protection (Vercel Authentication)
+// answers 401 with a login page unless the request carries the provider's
+// bypass header. An app says it is behind that with `deploy.protected: true`
+// in project.json, so a missing secret is known before any request is made.
+// The provider (scripts/deploy/index.mjs; vercel's is `bypass` in
+// scripts/deploy/vercel/smoke.mjs) names the header and the environment
+// variable carrying the secret. The secret is sent only to a protected app, only
+// as that header, never follows a redirect, and is never written to a log: no
+// message below interpolates it.
 export const GATE_ATTEMPTS = 40;
 export const GATE_INTERVAL_MS = 15_000;
+
+/** The provider's bypass description for `app`, or null for an app that is not protected. */
+function bypassOf(app) {
+  return app.deploy?.protected ? provider(app.deploy.provider).bypass : null;
+}
+
+/** The headers a request to `app` carries: the bypass header for a protected app when `env` has its secret, else none. */
+export function bypassHeaders(app, env) {
+  const bypass = bypassOf(app);
+  return bypass && env[bypass.secretEnv] ? { [bypass.header]: env[bypass.secretEnv] } : {};
+}
+
+/** A message when a protected deployed app has no secret in `env` to get past its protection, else null. Names the secret and the human step. */
+export function missingSecretProblem(project, env) {
+  const missing = deployed(project).flatMap(([name, app]) => {
+    const bypass = bypassOf(app);
+    return bypass && !env[bypass.secretEnv] ? [{ name, bypass }] : [];
+  });
+  if (missing.length === 0) return null;
+  return missing
+    .map(({ name, bypass }) => `${name} is behind deployment protection (deploy.protected in project.json) but the repository secret ${bypass.secretEnv} is not set. A person must create it: ${bypass.setup}.`)
+    .join(' ');
+}
+
+/** The environment variables that carry a bypass secret, for every provider. */
+export function bypassEnvNames() {
+  return Object.values(PROVIDERS).map((p) => p.bypass.secretEnv);
+}
+
+/** A fetchJson over `fetchFn`. A request carrying a bypass header never follows a redirect: Node's fetch would forward the header to wherever it points. */
+export function httpFetchJson(fetchFn = fetch) {
+  return async (url, headers = {}) => {
+    const guarded = Object.keys(headers).length > 0;
+    const response = await fetchFn(url, { headers, redirect: guarded ? 'manual' : 'follow', signal: AbortSignal.timeout(30_000) });
+    if (guarded && response.status >= 300 && response.status < 400) throw new Error(`${response.status} redirect not followed: a request carrying the bypass header stays on its own origin`);
+    if (!response.ok) throw new Error(`${response.status}`);
+    return response.json();
+  };
+}
 
 /** Every deployed app's URL, keyed by its name upper-cased: { API: ..., WEB: ... }. */
 export function appUrls(project) {
@@ -73,9 +121,9 @@ export function runGit(args, cwd = ROOT) {
   return { status: result.status ?? -1, stdout: result.stdout ?? '' };
 }
 
-async function reportedCommit(fetchJson, url) {
+async function reportedCommit(fetchJson, url, headers = {}) {
   try {
-    const body = await fetchJson(url);
+    const body = await fetchJson(url, headers);
     // Reaches `git diff` and `git show` as a revision: anything but a full
     // lowercase SHA is an unknown deployment, which keeps polling and fails safe.
     return isCommitSha(body?.commit) ? body.commit : '';
@@ -85,12 +133,12 @@ async function reportedCommit(fetchJson, url) {
 }
 
 /** Wait until the app reports `sha`, or a commit with identical build inputs. */
-export async function waitForCommit({ project, name, sha, fetchJson, git, sleep, log, attempts = GATE_ATTEMPTS }) {
+export async function waitForCommit({ project, name, sha, fetchJson, git, sleep, log, attempts = GATE_ATTEMPTS, headers = {} }) {
   const app = project.apps[name];
   const endpoint = `${app.deploy.url}${app.deploy.commitEndpoint}`;
   const { buildIsEquivalent } = provider(app.deploy.provider);
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const deployedSha = await reportedCommit(fetchJson, endpoint);
+    const deployedSha = await reportedCommit(fetchJson, endpoint, headers);
     log(`${name} attempt ${attempt}: deployed=${deployedSha || '<none>'}`);
     if (deployedSha === sha) return { ok: true, reason: `${name} is serving this commit` };
     if (deployedSha && buildIsEquivalent({ git, project, name, deployedSha, sha })) {
@@ -148,31 +196,34 @@ export function developProject(project) {
  * freshness wait entirely: each app is checked once, its reported commit is
  * logged for the record, and its own checks run regardless of whether that
  * commit matches `sha`. */
-export async function smoke({ project, sha, fetchJson, git, sleep, run, log, gate = true }) {
+export async function smoke({ project, sha, fetchJson, git, sleep, run, log, gate = true, env = {} }) {
   // Nothing deployed (an engine-only product, or an app not yet through
   // `deploy:add`) leaves nothing to wait for or check, so no commit is needed
   // either: the answer does not depend on $GITHUB_SHA. Anything deployed still
   // fails closed without one, just below.
   if (deployed(project).length === 0) return { ok: true, reason: 'nothing is deployed (no app has a deploy block): nothing to check' };
   if (gate && !sha) return { ok: false, reason: 'no commit to check: GITHUB_SHA is not set' };
+  const missing = missingSecretProblem(project, env);
+  if (missing) return { ok: false, reason: missing };
   const urls = appUrls(project);
   for (const [name, app] of deployed(project)) {
+    const headers = bypassHeaders(app, env);
     if (gate) {
       log(`::group::${name}: freshness gate`);
-      const result = await waitForCommit({ project, name, sha, fetchJson, git, sleep, log });
+      const result = await waitForCommit({ project, name, sha, fetchJson, git, sleep, log, headers });
       log(result.reason);
       log('::endgroup::');
       if (!result.ok) return result;
     } else {
       const endpoint = `${app.deploy.url}${app.deploy.commitEndpoint}`;
-      const deployedSha = await reportedCommit(fetchJson, endpoint);
+      const deployedSha = await reportedCommit(fetchJson, endpoint, headers);
       if (!deployedSha) {
         return { ok: false, reason: `${name} is unreachable: its commit endpoint (${endpoint}) reported nothing` };
       }
       log(`${name}: freshness gate skipped (no new commit to wait for); accepting whatever is deployed, serving ${deployedSha}`);
     }
     if (app.smoke) {
-      const status = run(app.smoke, urls);
+      const status = run(app.smoke, urls, app.deploy.protected ? { [bypassOf(app).secretEnv]: env[bypassOf(app).secretEnv] } : {});
       if (status !== 0) return { ok: false, reason: `${name}: ${app.smoke} failed (exit ${status})` };
     }
   }
@@ -209,15 +260,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     project,
     sha: process.env.GITHUB_SHA,
     gate: gateForEvent(process.env.GITHUB_EVENT_NAME),
-    fetchJson: async (url) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-      if (!response.ok) throw new Error(`${response.status}`);
-      return response.json();
-    },
+    env: process.env,
+    fetchJson: httpFetchJson(),
     git: runGit,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    run: (script, urls) =>
-      spawnSync('bash', [script], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...urls } }).status ?? -1,
+    // Every provider's bypass secret is stripped from the inherited environment and added back only for a protected app's script.
+    run: (script, urls, extraEnv = {}) => {
+      const inherited = { ...process.env };
+      for (const name of bypassEnvNames()) delete inherited[name];
+      return spawnSync('bash', [script], { cwd: ROOT, stdio: 'inherit', env: { ...inherited, ...urls, ...extraEnv } }).status ?? -1;
+    },
     log: (line) => console.log(line),
   });
   console.log(result.reason);

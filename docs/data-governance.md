@@ -201,7 +201,30 @@ workflows that read it have nothing to read.
 | `CLAUDE_CODE_OAUTH_TOKEN` | `.github/workflows/claude-code-review.yml`, `claude.yml` |
 | `GRAFANA_CLOUD_OTLP_ENDPOINT`, `GRAFANA_CLOUD_OTLP_AUTH` | the same two workflows |
 | `VERCEL_TOKEN` | `.github/workflows/preview-prune.yml` (expiry: `README.md`, Secrets) |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | `.github/workflows/telegram-notify.yml` |
+
+The two review jobs, and `claude.yml`, still fetch a pull request's head
+through `claude-code-action`, which does so *before* it configures its own git
+authentication; with nothing persisted (every checkout sets
+`persist-credentials: false`), that fetch fails on a repository that is not
+public (a public one fetches anonymously, so it does not show here). The pinned
+action has no input that fixes this, so each job sets its own job token as a
+local `http.<server>/.extraheader` in the step before the action. That token is
+`contents: read` plus `pull-requests: write` in the two review jobs, and
+`contents: read` in `claude.yml`.
+
+What makes that safe is the pinned `claude-code-action` (c84e279): its
+`replaceCheckoutCredentials` unsets that same key, in the local config and in
+every included file, before the Claude session starts. The window is bounded to
+the action's own setup. What voids it: an action bump that changes or drops that
+unset, a widened job token, or any step inserted between "Give the action's
+first fetch a credential" and the action. The `always()` step "Take the fetch
+credential back off" is defence in depth, not the control.
+`scripts/test/claude-code-review-workflow.test.ts` pins the pair and its
+position. Both apps here are public, so the fetch works anonymously either way.
+
+`VERCEL_AUTOMATION_BYPASS_SECRET` (Protection Bypass for Automation, read by
+`smoke.yml` for a `"protected": true` app): not used. Both apps are public, so
+no app is marked `protected` and no such secret is set.
 
 The review jobs check out a pull request and run a script from that checkout
 while a credential is live, so a pull request can run its own code with it.

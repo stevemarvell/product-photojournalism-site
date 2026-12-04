@@ -226,6 +226,16 @@ describe('validate', () => {
     expect(() => validate(relative)).toThrow(/apps\.ui\.deploy\.commitEndpoint/);
   });
 
+  it('accepts deploy.protected as a boolean and rejects anything else, naming the field', () => {
+    const ok = minimal();
+    ok.apps.ui!.deploy!.protected = true;
+    expect(() => validate(ok)).not.toThrow();
+    ok.apps.ui!.deploy!.protected = false;
+    expect(() => validate(ok)).not.toThrow();
+    (ok.apps.ui!.deploy as unknown as Record<string, unknown>).protected = 'yes';
+    expect(() => validate(ok)).toThrow(/apps\.ui\.deploy\.protected must be a boolean/);
+  });
+
   it('accepts sha256 templateHashes on a deploy block and rejects malformed ones', () => {
     const ok = minimal();
     ok.apps.ui!.deploy!.templateHashes = { vercelJson: 'a'.repeat(64) };
@@ -422,7 +432,6 @@ describe('the AI layer names no application', () => {
       '.claude/hooks/verify-on-stop.mjs',
       '.claude/hooks/format-edited.mjs',
       '.github/workflows/verify.yml',
-      '.github/workflows/telegram-notify.yml',
     ];
     const project = loadProject();
     const names = [

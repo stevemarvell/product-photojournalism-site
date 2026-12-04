@@ -67,6 +67,10 @@ jobs:
 
       - name: Gate and check every deployed app
         if: steps.deploy.outputs.has-deploy == 'true'
+        # Only an app marked `deploy.protected` in project.json sends it (as
+        # Vercel's x-vercel-protection-bypass header); GitHub masks it in logs.
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node scripts/smoke.mjs
 
       - name: Nothing is deployed

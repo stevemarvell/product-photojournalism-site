@@ -199,7 +199,7 @@ workflows that read it have nothing to read.
 | \`CLAUDE_CODE_OAUTH_TOKEN\` | \`.github/workflows/claude-code-review.yml\`, \`claude.yml\` |
 | \`GRAFANA_CLOUD_OTLP_ENDPOINT\`, \`GRAFANA_CLOUD_OTLP_AUTH\` | the same two workflows |
 | \`VERCEL_TOKEN\` | \`.github/workflows/preview-prune.yml\` |
-| \`TELEGRAM_BOT_TOKEN\`, \`TELEGRAM_CHAT_ID\` | \`.github/workflows/telegram-notify.yml\` |
+| \`VERCEL_AUTOMATION_BYPASS_SECRET\` | \`.github/workflows/smoke.yml\`, only for an app marked \`deploy.protected\`; it can pass Vercel Authentication for every deployment of that project, and the second-writer trigger below voids its bound too |
 
 The review jobs check out a pull request and run a script from that checkout
 while a credential is live, so a pull request can run its own code with it.
